@@ -64,11 +64,11 @@ export function useBrowser() {
   });
 }
 
-export async function openApp(seed, { tab, weatherStatus = 200, geo, wx = weather } = {}) {
+export async function openApp(seed, { tab, weatherStatus = 200, geo, wx = weather, init = '' } = {}) {
   const page = await newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(`window.KAPITANY_TEST = true; window.KAPITANY_NOW = () => ${NOW};\n${MOCK}`);
+  await page.addInitScript(`window.KAPITANY_TEST = true; window.KAPITANY_NOW = () => ${NOW};\n${MOCK}\n${init}`);
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await page.route('https://api.open-meteo.com/**', r => r.fulfill({ status: weatherStatus, contentType: 'application/json', body: JSON.stringify(wx) }));
   await page.route('https://geocoding-api.open-meteo.com/**', r => (geo === 'hiba' ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(geo || { results: [{ name: 'Debrecen', admin1: 'Hajdú-Bihar', country: 'Magyarország', latitude: 47.53, longitude: 21.63 }] }) })));

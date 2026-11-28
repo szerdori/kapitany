@@ -153,6 +153,11 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = u => /^https?:\/\//i.test(String(u || '')) ? String(u) : '#';
+  // Androidra telepített (kezdőképernyős) appban a target="_blank" link az app saját böngészőnézetében nyílna meg;
+  // Chrome-intenttel a rendes Chrome-ba küldjük. Ha nincs Chrome, a fallback URL az alapértelmezett böngészőben nyílik.
+  const chromeIntent = u => { const m = /^(https?):\/\/([^#]+)/i.exec(String(u || '')); return m ? `intent://${m[2]}#Intent;scheme=${m[1].toLowerCase()};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u)};end` : null; };
+  const androidApp = () => /Android/i.test(navigator.userAgent) && !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const go = u => (window.KAPITANY_NAV ? window.KAPITANY_NAV(u) : location.assign(u));
   const now = () => (window.KAPITANY_NOW ? window.KAPITANY_NOW() : Date.now());
   const bpDate = (t = now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
   const bpTime = t => new Intl.DateTimeFormat('hu-HU', { timeZone: 'Europe/Budapest', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
@@ -305,7 +310,7 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
     let badge = d.reteg === 'claude' ? `<span class="badge" data-k="layer">Claude-összefoglaló · ${esc(bpTime(d.keszult))}</span>` : `<span class="badge plain" data-k="layer">Alapváltozat · eredeti nyelvű címek · Claude ma még nem futott</span>`;
     if (d.datum !== today) badge += ` <span class="badge plain" data-k="old">Ez a(z) ${esc(d.datum)} anyaga</span>`;
     parts.push(`<div style="margin-top:18px">${badge}</div>`);
-    const item = it => `<li><div class="t">${esc(it.cim)}</div>${it.osszefoglalo ? `<div class="s">${esc(it.osszefoglalo)}</div>` : ''}${it.miert ? `<div class="w" data-k="hat"><b>Hogyan hat rád</b>${esc(it.miert)}</div>` : ''}${it.mireJo ? `<div class="w"><b>Mire jó</b>${esc(it.mireJo)}</div>` : ''}<div class="links">${(it.linkek || []).map(l => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.nev || 'forrás')} ↗</a>`).join('')}</div></li>`;
+    const item = it => `<li><div class="t">${esc(it.cim)}</div>${it.osszefoglalo ? `<div class="s">${esc(it.osszefoglalo)}</div>` : ''}${it.miert ? `<div class="w" data-k="hat"><b>Hogyan hat rád</b>${esc(it.miert)}</div>` : ''}${it.mireJo ? `<div class="w"><b>Mire jó</b>${esc(it.mireJo)}</div>` : ''}<div class="links">${(it.linkek || []).map(l => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.nev || 'forrás')} ↗</a>`).join('')}</div></li>`;
     for (const r of d.rovatok || []) if ((r.items || []).length) parts.push(`<h2>${esc(r.cim)}</h2><ul class="news">${r.items.map(item).join('')}</ul>`);
     if ((d.claudeHirek || []).length) parts.push(`<h2>Claude-újdonságok</h2><ul class="news">${d.claudeHirek.map(item).join('')}</ul>`);
     parts.push(`<p class="closing">${esc(d.zaras || 'Ennyi a fontos. Innen már csak kedvtelés.')}</p>`);
@@ -318,7 +323,7 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
     const opened = S.feedback.some(f => f.id === c.id && f.olvasva);
     const meta = [TEMAK[c.tema] || c.tema, c.forras, TIPUS[c.tipus] || '', c.percek ? `${c.percek} perc` : ''].filter(Boolean).map(esc).join(' · ');
     return `<article class="card stumble" data-k="card" data-id="${esc(c.id)}"><div class="meta">${c.oktato ? '<span class="badge edu">Oktató</span>' : ''}<span>${meta}${r.felfedezes ? ' · <b>felfedezés</b>' : ''}</span></div>
-      <h3><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener" data-act="open" data-id="${esc(c.id)}">${esc(c.cimHu || c.cim)}</a></h3>
+      <h3><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" data-act="open" data-id="${esc(c.id)}">${esc(c.cimHu || c.cim)}</a></h3>
       ${c.cimHu && c.cimHu !== c.cim ? `<div class="muted small">${esc(c.cim)}</div>` : ''}
       <p class="desc">${esc(c.leirasHu || c.leiras || '')}</p>
       <div class="why">${esc(reason(r))}</div>${opened ? '<div class="opened" data-k="opened">✓ Megnyitottad</div>' : ''}
@@ -352,7 +357,7 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
     const bar = `<div class="filters" role="group" aria-label="Szűrés">${SZUROK.map(([v, l]) => `<button data-act="naplo" data-v="${v}" aria-pressed="${sz === v}">${l}${v === 'kesobb' ? ` (${pending.length})` : ''}</button>`).join('')}</div>`;
     if (!list.length) return bar + `<p class="muted" data-k="naplo-empty">${sz === 'kesobb' ? 'Nincs későbbre mentett cikk. Az Inspiráció fülön a ⚑ Később gombbal tehetsz ide.' : 'Itt még nincs semmi. Amit az Inspiráció fülön megnyitsz vagy megszavazol, ide kerül.'}</p>`;
     const st = f => [f.szavazat ? STATUS[f.szavazat] + (f.szavazat === 'kesobb' && f.kesz ? ' · kész' : '') : '', f.olvasva ? '✓ megnyitva' : '', f.nap || ''].filter(Boolean).join(' · ');
-    return bar + `<ul class="later">${list.map(f => `<li data-id="${esc(f.id)}"><div><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${esc(f.cim)}</a><div class="muted small">${esc([TEMAK[f.tema] || f.tema, f.forras].filter(Boolean).join(' · '))}</div><div class="st">${esc(st(f))}</div></div>${f.szavazat === 'kesobb' && !f.kesz ? `<button class="btn" data-act="done" data-id="${esc(f.id)}">Kész</button>` : ''}</li>`).join('')}</ul>`;
+    return bar + `<ul class="later">${list.map(f => `<li data-id="${esc(f.id)}"><div><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.cim)}</a><div class="muted small">${esc([TEMAK[f.tema] || f.tema, f.forras].filter(Boolean).join(' · '))}</div><div class="st">${esc(st(f))}</div></div>${f.szavazat === 'kesobb' && !f.kesz ? `<button class="btn" data-act="done" data-id="${esc(f.id)}">Kész</button>` : ''}</li>`).join('')}</ul>`;
   }
 
   function viewBeall() {
@@ -434,6 +439,11 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
     return S.db.doc(`${COLL.feedback}/${c.id}`).set(doc, { merge: true }).catch(() => {});
   }
 
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[target="_blank"]'); if (!a || !androidApp()) return;
+    const intent = chromeIntent(a.getAttribute('href')); if (!intent) return;
+    e.preventDefault(); go(intent);
+  });
   document.addEventListener('click', async e => {
     const t = e.target.closest('[data-act],[data-tab]'); if (!t) return;
     if (t.dataset.tab) { S.tab = t.dataset.tab; S.feed = null; S.naplo = null; render(); window.scrollTo(0, 0); return; }
@@ -476,7 +486,7 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
       if (a.status === 'signedIn') { S.db = a.db; subscribe(); } else { S.unsub.forEach(u => { try { u(); } catch {} }); S.unsub = []; }
       render();
     },
-    _test: { weights, nextCard, feedList, allowed, reason, weatherTip, weatherAlerts, dayName, state: S },
+    _test: { chromeIntent, androidApp, weights, nextCard, feedList, allowed, reason, weatherTip, weatherAlerts, dayName, state: S },
   };
   render();
 })();
