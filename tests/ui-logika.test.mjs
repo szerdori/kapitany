@@ -564,3 +564,48 @@ test('hiányos adatok: rovatok nélküli napi anyag, téma nélküli kártya, na
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+// ---- Külső linkek: Androidra telepített appban a rendes Chrome-ban nyílnak meg ----
+
+const ANDROID_APP = `Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile' });
+  const mm = window.matchMedia.bind(window);
+  window.matchMedia = q => (q === '(display-mode: standalone)' ? { matches: true } : mm(q));
+  window.__nav = []; window.KAPITANY_NAV = u => window.__nav.push(u);`;
+
+test('külső link: Chrome-intent az URL-ből, fragment nélkül, fallback URL-lel', async () => {
+  const { page } = await openApp({});
+  const r = await page.evaluate(() => {
+    const { chromeIntent, androidApp } = window.KapitanyApp._test;
+    return { a: chromeIntent('https://telex.hu/a?x=1#cim'), b: chromeIntent('HTTP://pelda.hu/'), c: chromeIntent('#'), d: chromeIntent('javascript:alert(1)'), e: chromeIntent(), android: androidApp() };
+  });
+  assert.equal(r.a, `intent://telex.hu/a?x=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://telex.hu/a?x=1#cim')};end`);
+  assert.match(r.b, /^intent:\/\/pelda\.hu\/#Intent;scheme=http;/);
+  assert.equal(r.c, null); assert.equal(r.d, null); assert.equal(r.e, null);
+  assert.equal(r.android, false, 'asztali böngésző nem Androidos app');
+  await page.close();
+});
+
+test('külső link: Androidos appban a forráslink Chrome-ban nyílik, az app a helyén marad', async () => {
+  const { page, errors } = await openApp(daily(), { init: ANDROID_APP });
+  const url = page.url();
+  await page.click('ul.news a:has-text("Telex")');
+  await wait(page);
+  assert.deepEqual(await page.evaluate(() => window.__nav), [`intent://telex.hu/a#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://telex.hu/a')};end`]);
+  assert.equal(page.url(), url);
+  assert.equal(await page.getAttribute('ul.news a', 'rel'), 'noopener noreferrer');
+  // a hibás (# lett) link nem megy intentbe, a nem új lapos elemekre kattintás sem
+  await page.evaluate(() => { const a = document.querySelector('ul.news a'); a.setAttribute('href', '#'); a.click(); document.body.click(); });
+  assert.equal(await page.evaluate(() => window.__nav.length), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('külső link: inspirációs kártya címe Androidos appban is megnyitottnak számít', async () => {
+  const { page, store } = await openApp({ 'kapitany_cards/c1': card('c1') }, { tab: 'insp', init: ANDROID_APP });
+  await page.click('[data-k=card] h3 a');
+  await wait(page);
+  const nav = await page.evaluate(() => window.__nav);
+  assert.equal(nav.length, 1); assert.match(nav[0], /^intent:\/\//);
+  assert.ok((await store())['kapitany_feedback/c1'].olvasva);
+  await page.close();
+});
