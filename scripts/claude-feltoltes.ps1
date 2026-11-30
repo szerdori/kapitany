@@ -134,7 +134,9 @@ if ($Mode -eq 'bemenet') {
   $doc = Get-Doc 'kapitany_input/claude'
   if (-not $doc) { Write-Output 'HIBA: nincs jelöltlista, az alapréteg (GitHub Actions) még nem futott.'; exit 6 }
   $b = ConvertFrom-FsValue ([pscustomobject]@{ mapValue = [pscustomobject]@{ fields = $doc.fields } })
-  if ($b.datum -ne $today) { Write-Output "HIBA: a jelöltlista régi ($($b.datum)), az alapréteg (GitHub Actions) ma még nem futott."; exit 6 }
+  # A GitHub az ütemezett futásokat gyakran órákat késlelteti, ezért a tegnapi (esti) lista is jó.
+  $yesterday = ([datetime]::ParseExact($today, 'yyyy-MM-dd', $null)).AddDays(-1).ToString('yyyy-MM-dd')
+  if ($b.datum -ne $today -and $b.datum -ne $yesterday) { Write-Output "HIBA: a jelöltlista régi ($($b.datum)), az alapréteg (GitHub Actions) két napja nem futott."; exit 6 }
   $dir = Split-Path -Parent $Out
   if ($dir -and -not (Test-Path $dir)) { $null = New-Item -ItemType Directory -Force $dir }
   [IO.File]::WriteAllText($Out, ($b | ConvertTo-Json -Depth 10 -Compress), (New-Object Text.UTF8Encoding($false)))
